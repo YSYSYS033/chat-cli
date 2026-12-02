@@ -1,0 +1,77 @@
+# chat-cli
+
+> 命令行调用 DeepSeek 模型：一次性回答 + 流式输出 + token/成本统计。
+> W3 练手项目，也是后面所有 Agent 项目的「模型调用底座」。
+
+## 安装与配置
+
+```powershell
+cd D:\deepseek\agent-portfolio\chat-cli
+uv sync
+$env:DEEPSEEK_API_KEY = "sk-你的key"
+```
+
+> API Key 在 https://platform.deepseek.com/api_keys 创建。
+> 不要把 key 写进代码或提交到 Git；临时用环境变量，长期用 `.env`（已在 `.gitignore` 里）。
+
+## 用法
+
+```powershell
+# 一次性回答（带 token 和成本统计）
+uv run chat-cli "用一句话解释什么是 RAG"
+
+# 流式输出（逐字打印）
+uv run chat-cli "写一首关于程序员的五言绝句" --stream
+
+# 换模型
+uv run chat-cli "解释一下什么是向量数据库" --model deepseek-reasoner
+
+# 自定义系统提示词
+uv run chat-cli "总结一下这段话" --system "你是一个严谨的技术编辑"
+```
+
+输出示例：
+
+```
+RAG 是「先检索、再生成」：先从知识库找出相关片段，再把片段塞给模型回答。
+
+[tokens] 输入 38 / 输出 56 / 合计 94
+[cost] 0.000524 元
+```
+
+## 目录结构
+
+```
+chat-cli/
+├─ src/chat_cli/
+│  ├─ cli.py       # 命令行入口（argparse）
+│  ├─ client.py    # LLM 客户端封装（chat / stream）
+│  └─ cost.py      # 价格表与成本估算
+├─ tests/
+│  ├─ fakes.py     # 假 SDK 对象，测试不联网
+│  ├─ test_client.py
+│  ├─ test_cost.py
+│  └─ test_cli.py
+└─ pyproject.toml
+```
+
+## 设计说明
+
+1. **SDK 只出现在 `build_client()` 里**：其余代码依赖接口而非具体实现，测试时塞一个假客户端即可，不需要联网也不需要 key。
+2. **成本单独成模块**：价格表集中一处，换模型/调价只改 `PRICING`。
+3. **流式与非流式分开**：流式体验好但拿不到完整 usage；非流式能精确算钱。两种都保留。
+
+## 开发
+
+```powershell
+uv run pytest        # 12 个测试（全部离线）
+uv run ruff check .
+uv run ruff format .
+```
+
+## 待办（W3 后续）
+
+- [ ] 多轮对话（保存会话历史）
+- [ ] 重试与超时（429 / 超时 / 5xx）
+- [ ] 把每次调用的 token 和成本写进日志文件
+- [ ] 流式模式也统计 usage（`stream_options={"include_usage": true}`）

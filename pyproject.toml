@@ -1,0 +1,40 @@
+[project]
+name = "chat-cli"
+version = "0.1.0"
+description = "chat-cli: 命令行调用 DeepSeek，支持流式输出与成本统计"
+readme = "README.md"
+authors = [
+    { name = "YSYSYS033", email = "2418901903@qq.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "openai>=3.62.2",
+]
+
+[project.scripts]
+chat-cli = "chat_cli.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["chat_cli", "fakes"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["tests"]
