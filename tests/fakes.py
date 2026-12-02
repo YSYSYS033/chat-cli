@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any
 
 
 def _chunk(text: str | None) -> SimpleNamespace:
@@ -23,8 +24,13 @@ class FakeCompletions:
         self.prompt_tokens = prompt_tokens
         self.completion_tokens = completion_tokens
         self.chunks = chunks
+        self.calls: list[dict[str, Any]] = []
 
     def create(self, **kwargs: object) -> object:
+        snapshot = dict(kwargs)
+        if "messages" in snapshot:
+            snapshot["messages"] = [dict(item) for item in snapshot["messages"]]  # type: ignore[arg-type]
+        self.calls.append(snapshot)
         if kwargs.get("stream"):
             return iter([_chunk(piece) for piece in self.chunks])
         return SimpleNamespace(
@@ -40,4 +46,5 @@ class FakeClient:
     """模拟 openai.OpenAI 实例。"""
 
     def __init__(self, **kwargs: object) -> None:
-        self.chat = SimpleNamespace(completions=FakeCompletions(**kwargs))
+        self.completions = FakeCompletions(**kwargs)
+        self.chat = SimpleNamespace(completions=self.completions)

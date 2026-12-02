@@ -31,7 +31,27 @@ uv run chat-cli "总结一下这段话" --system "你是一个严谨的技术编
 
 # 看看累计花了多少钱
 uv run chat-cli --costs
+
+# 多轮对话：续接上次，带上历史
+uv run chat-cli "什么是 RAG"        
+uv run chat-cli "那我该从哪开始" --continue
+
+# 查看历史 / 重新开始
+uv run chat-cli --history
+uv run chat-cli --new "换个话题"
 ```
+
+## 多轮对话的代价（重要）
+
+第 N 轮调用会把**前面所有消息**一起发给模型，所以：
+
+| 轮次 | 大约发送的 token |
+|---|---|
+| 第 1 轮 | 只发 1 个问题 |
+| 第 5 轮 | 前 4 轮问答 + 新问题 |
+| 第 20 轮 | 前 19 轮全部，可能几千 token |
+
+**上下文越长，每轮越贵、越慢**，超过模型上限还会报错。真实 Agent 会用「滑动窗口」「摘要记忆」来解决，那是 W7 的内容。
 
 输出示例：
 
@@ -71,12 +91,20 @@ RAG 是「先检索、再生成」：先从知识库找出相关片段，再把�
 chat-cli/
 ├─ src/chat_cli/
 │  ├─ cli.py       # 命令行入口（argparse）
-│  ├─ client.py    # LLM 客户端封装（chat / stream）
-│  └─ cost.py      # 价格表与成本估算
+│  ├─ client.py    # LLM 客户端封装（chat / stream / 重试）
+│  ├─ cost.py      # 价格表与成本估算
+│  ├─ costlog.py   # 成本记账（JSONL）
+│  ├─ errors.py    # 错误翻译与重试判断
+│  └─ session.py   # 会话历史（多轮对话）
 ├─ tests/
 │  ├─ fakes.py     # 假 SDK 对象，测试不联网
+│  ├─ conftest.py  # 把状态文件重定向到临时目录
 │  ├─ test_client.py
 │  ├─ test_cost.py
+│  ├─ test_costlog.py
+│  ├─ test_errors.py
+│  ├─ test_retry.py
+│  ├─ test_session.py
 │  └─ test_cli.py
 └─ pyproject.toml
 ```
@@ -90,14 +118,14 @@ chat-cli/
 ## 开发
 
 ```powershell
-uv run pytest        # 26 个测试（全部离线）
+uv run pytest        # 35 个测试（全部离线）
 uv run ruff check .
 uv run ruff format .
 ```
 
 ## 待办（W3 后续）
 
-- [ ] 多轮对话（保存会话历史）
+- [x] 多轮对话（保存会话历史）
 - [x] 重试与超时（429 / 超时 / 5xx）
 - [x] 把每次调用的 token 和成本写进日志文件
 - [ ] 流式模式也统计 usage（`stream_options={"include_usage": true}`）

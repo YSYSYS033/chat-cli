@@ -10,12 +10,15 @@ from chat_cli.client import LLMClient, build_client
 from chat_cli.cost import estimate_cost, format_cost
 from chat_cli.costlog import log_call, summarize
 from chat_cli.errors import friendly_error
+from chat_cli.session import load_session, reset_session, save_session
+
+ROLE_LABEL = {"system": "系统", "user": "你", "assistant": "AI"}
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="chat-cli",
-        description="调用 DeepSeek 模型，支持流式输出与成本统计。",
+        description="调用 DeepSeek 模型，支持多轮对话、流式输出与成本统计。",
     )
     parser.add_argument("prompt", nargs="?", help="要问的问题")
     parser.add_argument("-m", "--model", default="deepseek-chat", help="模型名")
@@ -27,8 +30,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--stream", action="store_true", help="逐字流式输出")
     parser.add_argument("--retries", type=int, default=2, help="可重试错误的重试次数")
+    parser.add_argument(
+        "--continue",
+        dest="continue_chat",
+        action="store_true",
+        help="续接上一次对话（带上历史）",
+    )
+    parser.add_argument("--new", action="store_true", help="清空历史，重新开始")
+    parser.add_argument("--history", action="store_true", help="打印当前会话历史")
     parser.add_argument("--costs", action="store_true", help="只打印历史成本汇总")
     return parser
+
+
+def _print_history() -> None:
+    messages = load_session()
+    if not messages:
+        print("还没有历史对话")
+        return
+    for message in messages:
+        label = ROLE_LABEL.get(message["role"], message["role"])
+        print(f"[{label}] {message['content']}")
 
 
 def main(argv: Sequence[str] | None = None, client: LLMClient | None = None) -> int:
@@ -41,14 +62,24 @@ def main(argv: Sequence[str] | None = None, client: LLMClient | None = None) -> 
         print(f"累计成本 {format_cost(summary['cost'])}")
         return 0
 
+    if args.history:
+        _print_history()
+        return 0
+
+    if args.new:
+        reset_session()
+
     if not args.prompt:
-        print("错误：请提供要问的问题，或用 --costs 查看成本", file=sys.stderr)
+        print("错误：请提供要问的问题", file=sys.stderr)
         return 1
 
-    messages = [
-        {"role": "system", "content": args.system},
-        {"role": "user", "content": args.prompt},
-    ]
+    messages = load_session() if args.continue_chat else []
+    system_message = {"role": "system", "content": args.system}
+    if messages and messages[0].get("role") == "system":
+        messages[0] = system_message
+    else:
+        messages.insert(0, system_message)
+    messages.append({"role": "user", "content": args.prompt})
 
     if client is None:
         try:
@@ -59,9 +90,14 @@ def main(argv: Sequence[str] | None = None, client: LLMClient | None = None) -> 
 
     try:
         if args.stream:
+            pieces: list[str] = []
             for piece in client.stream(messages):
+                pieces.append(piece)
                 print(piece, end="", flush=True)
             print()
+            answer = "".join(pieces)
+            messages.append({"role": "assistant", "content": answer})
+            save_session(messages)
             print("[提示] 流式模式默认拿不到 usage，成本请用非流式模式统计")
             return 0
 
@@ -71,6 +107,8 @@ def main(argv: Sequence[str] | None = None, client: LLMClient | None = None) -> 
         return 1
 
     print(result.text)
+    messages.append({"role": "assistant", "content": result.text})
+    save_session(messages)
 
     cost = estimate_cost(args.model, result.usage)
     usage = result.usage
