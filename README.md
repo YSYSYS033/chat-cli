@@ -28,6 +28,9 @@ uv run chat-cli "解释一下什么是向量数据库" --model deepseek-reasoner
 
 # 自定义系统提示词
 uv run chat-cli "总结一下这段话" --system "你是一个严谨的技术编辑"
+
+# 看看累计花了多少钱
+uv run chat-cli --costs
 ```
 
 输出示例：
@@ -38,6 +41,29 @@ RAG 是「先检索、再生成」：先从知识库找出相关片段，再把�
 [tokens] 输入 38 / 输出 56 / 合计 94
 [cost] 0.000524 元
 ```
+
+## 出错时会发生什么
+
+| 情况 | 处理 |
+|---|---|
+| 401 Key 无效 | 提示「API Key 无效或已过期」，不重试 |
+| 402 余额不足 | 提示去充值，不重试 |
+| 429 限流 | 自动重试（1s → 2s → 4s 退避），仍失败则提示 |
+| 超时 / 网络错误 | 自动重试 |
+| 5xx 服务端错误 | 自动重试 |
+| 4xx 参数错误 | 直接报错，不重试 |
+
+重试次数用 `--retries N` 调整（默认 2 次）。
+
+## 成本记账
+
+每次非流式调用会追加一行到 `~/.chat-cli-costs.jsonl`：
+
+```json
+{"time":"2026-12-02T05:20:11+00:00","model":"deepseek-chat","prompt_tokens":38,"completion_tokens":56,"cost":0.000524}
+```
+
+`uv run chat-cli --costs` 汇总累计调用次数、token 和费用。
 
 ## 目录结构
 
@@ -64,7 +90,7 @@ chat-cli/
 ## 开发
 
 ```powershell
-uv run pytest        # 12 个测试（全部离线）
+uv run pytest        # 26 个测试（全部离线）
 uv run ruff check .
 uv run ruff format .
 ```
@@ -72,6 +98,6 @@ uv run ruff format .
 ## 待办（W3 后续）
 
 - [ ] 多轮对话（保存会话历史）
-- [ ] 重试与超时（429 / 超时 / 5xx）
-- [ ] 把每次调用的 token 和成本写进日志文件
+- [x] 重试与超时（429 / 超时 / 5xx）
+- [x] 把每次调用的 token 和成本写进日志文件
 - [ ] 流式模式也统计 usage（`stream_options={"include_usage": true}`）
